@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeSync | Collaborative Real-Time IDE</title>
+  <!-- SEO & Meta Tags -->
+  <meta name="description" content="A premium collaborative real-time web IDE supporting HTML, CSS, JS editing, real-time sync, WebRTC video calling, and screensharing.">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Firebase Compat (v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  
+  <!-- Monaco Editor Loader -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.39.0/min/vs/loader.min.js"></script>
+</head>
+<body class="theme-neon">
+  <!-- Main Grid Layout -->
+  <div class="app-container" id="appContainer">
+    
+    <!-- TOP NAVBAR -->
+    <header class="app-header" id="appHeader">
+      <div class="logo-area">
+        <div class="logo-icon glow">
+          <i data-lucide="code-2"></i>
+        </div>
+        <h1>CodeSync</h1>
+        <span class="badge" id="envBadge">Sandbox Mode</span>
+      </div>
+      
+      <!-- Top Middle: Room Controls -->
+      <div class="room-control-bar">
+        <div class="room-info">
+          <span class="room-label">ROOM:</span>
+          <span class="room-id" id="roomDisplay">Loading...</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btnCopyInvite" title="Copy Invite Link">
+          <i data-lucide="copy"></i>
+          <span>Invite</span>
+        </button>
+        <button class="btn btn-secondary btn-sm" id="btnSharePermissions" title="Share link & pass edit permissions">
+          <i data-lucide="user-plus"></i>
+          <span>Permissions</span>
+        </button>
+        <button class="btn btn-secondary btn-sm" id="btnShareScreen" title="Share Screen via WebRTC">
+          <i data-lucide="monitor"></i>
+          <span>Share Screen</span>
+        </button>
+        <button class="btn btn-secondary btn-sm btn-icon" id="btnPresenter" title="Broadcast Viewport / Scroll (Presenter Mode)">
+          <i data-lucide="radio"></i>
+        </button>
+      </div>
+
+      <!-- Top Right: Run and Profile -->
+      <div class="header-actions">
+        <!-- Run controls -->
+        <div class="run-controls">
+          <div class="toggle-container">
+            <span class="toggle-label">Auto-Run</span>
+            <label class="switch">
+              <input type="checkbox" id="toggleAutoRun" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <button class="btn btn-primary" id="btnRunCode">
+            <i data-lucide="play"></i>
+            <span>Run</span>
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Auth state / Profile widget -->
+        <div class="auth-widget" id="authWidget">
+          <button class="btn btn-secondary btn-sm" id="btnShowAuthModal">
+            <i data-lucide="log-in"></i> Sign In
+          </button>
+        </div>
+
+        <div class="user-profile-menu hidden" id="userProfileMenu">
+          <div class="avatar" id="userAvatar" style="background-color: var(--primary);">ME</div>
+          <span class="username-text" id="usernameDisplay">Collaborator</span>
+          <i data-lucide="chevron-down" class="chevron"></i>
+        </div>
+      </div>
+    </header>
+
+    <!-- WORKSPACE LAYOUT -->
+    <main class="workspace-container">
+      
+      <!-- 1. LEFT UTILITY DOCK -->
+      <aside class="utility-dock" id="utilityDock">
+        <button class="dock-tab active" data-panel="explorer" title="File Explorer" id="tabExplorer">
+          <i data-lucide="folder-tree"></i>
+        </button>
+        <button class="dock-tab" data-panel="collaborators" title="Collaborators" id="tabCollaborators">
+          <i data-lucide="users"></i>
+          <span class="dock-badge hidden" id="usersBadge">0</span>
+        </button>
+        <button class="dock-tab" data-panel="webrtc" title="WebRTC Video/Audio" id="tabWebRTC">
+          <i data-lucide="video"></i>
+        </button>
+        <button class="dock-tab" data-panel="git" title="Deploy — GitHub, Vercel, Render" id="tabGit">
+          <i data-lucide="rocket"></i>
+        </button>
+        <button class="dock-tab" data-panel="chat" title="Room Chat" id="tabChat">
+          <i data-lucide="message-square"></i>
+          <span class="dock-badge hidden" id="chatBadge">0</span>
+        </button>
+        <button class="dock-tab" data-panel="extensions" title="Extensions" id="tabExtensions">
+          <i data-lucide="puzzle"></i>
+        </button>
+        <button class="dock-tab" data-panel="settings" title="IDE Settings" id="tabSettings">
+          <i data-lucide="settings"></i>
+        </button>
+      </aside>
+
+      <!-- 2. EXPANDABLE SIDEBAR PANE -->
+      <section class="sidebar-pane" id="sidebarPane">
+        <button class="sidebar-collapse-edge" id="btnCollapseSidebar" title="Hide sidebar (widen editor)">
+          <i data-lucide="panel-left-close"></i>
+        </button>
+
+        <!-- PANE: File Explorer -->
+        <div class="pane-content active" id="paneExplorer">
+          <div class="pane-header">
+            <h3>Files</h3>
+            <div class="pane-actions">
+              <button class="btn-icon" id="btnNewFile" title="New File">
+                <i data-lucide="file-plus"></i>
+              </button>
+              <button class="btn-icon" id="btnNewFolder" title="New Folder">
+                <i data-lucide="folder-plus"></i>
+              </button>
+            </div>
+          </div>
+          <div class="file-tree" id="fileTree">
+            <!-- Dynamically populated files -->
+            <div class="loading-placeholder">Initializing Workspace...</div>
+          </div>
+        </div>
+
+        <!-- PANE: Collaborators -->
+        <div class="pane-content" id="paneCollaborators">
+          <div class="pane-header">
+            <h3>Active Developers</h3>
+          </div>
+          <div class="collaborators-list" id="collaboratorsList">
+            <!-- Dynamically populated list -->
+          </div>
+          <div class="presenter-status" id="presenterStatus">
+            <i data-lucide="info"></i>
+            <span>No one is broadcasting their view.</span>
+          </div>
+        </div>
+
+        <!-- PANE: WebRTC Video Call & Screenshare -->
+        <div class="pane-content" id="paneWebRTC">
+          <div class="pane-header">
+            <h3>P2P Call & Stream</h3>
+          </div>
+          <div class="webrtc-controls">
+            <button class="btn btn-success btn-full" id="btnJoinCall">
+              <i data-lucide="phone"></i> Join Room Call
+            </button>
+            <button class="btn btn-danger btn-full hidden" id="btnLeaveCall">
+              <i data-lucide="phone-off"></i> Leave Call
+            </button>
+            
+            <div class="media-toggles hidden" id="mediaToggles">
+              <button class="btn btn-secondary btn-icon" id="btnToggleMic" title="Mute/Unmute Mic">
+                <i data-lucide="mic"></i>
+              </button>
+              <button class="btn btn-secondary btn-icon" id="btnToggleCam" title="Enable/Disable Camera">
+                <i data-lucide="video"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Video grid -->
+          <div class="video-grid" id="videoGrid">
+            <div class="video-container local" id="localVideoContainer">
+              <video id="localVideo" autoplay playsinline muted></video>
+              <div class="video-overlay">
+                <span>You (Local)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE: Chat -->
+        <div class="pane-content" id="paneChat">
+          <div class="pane-header">
+            <h3>Room Chat</h3>
+          </div>
+          <div class="chat-messages" id="chatMessages">
+            <div class="system-message">Welcome! Chat syncs with everyone in the room. Owners and editors can grant access from messages or Permissions.</div>
+          </div>
+          <div class="chat-input-area">
+            <input type="text" id="chatInput" placeholder="Send a message..." autocomplete="off">
+            <button class="btn-icon" id="btnSendChat">
+              <i data-lucide="send"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- PANE: Extensions -->
+        <div class="pane-content" id="paneExtensions">
+          <div class="pane-header">
+            <h3>Extensions</h3>
+            <button class="btn-icon pane-collapse-btn" data-pane="extensionsBody" title="Collapse">
+              <i data-lucide="chevron-up"></i>
+            </button>
+          </div>
+          <div class="pane-scroll-body" id="extensionsBody">
+            <p class="modal-desc" style="margin-bottom:12px;">Install languages and editor features. Works with all file types in the workspace.</p>
+            <div class="extensions-list" id="extensionsList"></div>
+            <button class="btn btn-secondary btn-full btn-sm" style="margin-top:12px;" id="btnFormatDoc">
+              <i data-lucide="align-left"></i> Format open file
+            </button>
+          </div>
+        </div>
+
+        <!-- PANE: Settings -->
+        <div class="pane-content" id="paneSettings">
+          <div class="pane-header">
+            <h3>IDE Settings</h3>
+            <button class="btn-icon pane-collapse-btn" data-pane="settingsBody" title="Collapse">
+              <i data-lucide="chevron-up"></i>
+            </button>
+          </div>
+          <div class="pane-scroll-body" id="settingsBody">
+          <div class="settings-group">
+            <label class="setting-label">Show / hide sidebar panels</label>
+            <div id="layoutPanelToggles" class="layout-toggles"></div>
+          </div>
+          <div class="settings-group">
+            <label class="setting-label">Editor Font Size</label>
+            <select id="selectFontSize">
+              <option value="12">12px</option>
+              <option value="14" selected>14px</option>
+              <option value="16">16px</option>
+              <option value="18">18px</option>
+              <option value="20">20px</option>
+            </select>
+          </div>
+          <div class="settings-group">
+            <label class="setting-label">Visual Theme</label>
+            <div class="theme-grid">
+              <button class="theme-card active" data-theme="neon">
+                <span class="theme-dot neon"></span>
+                <span>Dark Neon</span>
+              </button>
+              <button class="theme-card" data-theme="slate">
+                <span class="theme-dot slate"></span>
+                <span>Deep Slate</span>
+              </button>
+              <button class="theme-card" data-theme="cyber">
+                <span class="theme-dot cyber"></span>
+                <span>Cyberpunk</span>
+              </button>
+              <button class="theme-card" data-theme="nordic">
+                <span class="theme-dot nordic"></span>
+                <span>Nordic Frost</span>
+              </button>
+            </div>
+          </div>
+          <div class="settings-group">
+            <label class="setting-label">Firebase Setup</label>
+            <button class="btn btn-secondary btn-full btn-sm" id="btnConfigFirebase">
+              <i data-lucide="key-round"></i> Configure API Keys
+            </button>
+          </div>
+          </div>
+        </div>
+
+        <!-- PANE: Deploy Hub (GitHub · Vercel · Render) -->
+        <div class="pane-content" id="paneGit">
+          <div class="pane-header">
+            <h3>Deploy Hub</h3>
+            <span class="dock-badge hidden" id="deployHubBadge" style="position:static;margin-left:6px;">API</span>
+            <button class="btn-icon pane-collapse-btn" data-pane="gitBody" title="Collapse">
+              <i data-lucide="chevron-up"></i>
+            </button>
+          </div>
+          <div class="pane-scroll-body" id="gitBody">
+            <div class="deploy-tabs">
+              <button type="button" class="deploy-tab active" data-deploy-tab="github"><i data-lucide="github"></i> GitHub</button>
+              <button type="button" class="deploy-tab" data-deploy-tab="vercel"><i data-lucide="triangle"></i> Vercel</button>
+              <button type="button" class="deploy-tab" data-deploy-tab="render"><i data-lucide="cloud"></i> Render</button>
+            </div>
+
+            <div class="deploy-panel active" id="deployPanelGithub">
+              <p class="deploy-hint">Create a repo on <a href="https://github.com/new" target="_blank" rel="noopener">GitHub</a>, then push your workspace. Tokens stay in your browser unless you set server env keys.</p>
+              <div class="settings-group">
+                <label class="setting-label">Personal Access Token</label>
+                <input type="password" id="gitToken" placeholder="ghp_… (repo scope)">
+              </div>
+              <div class="settings-group">
+                <label class="setting-label">Repository</label>
+                <input type="text" id="gitRepo" placeholder="username/repository">
+                <select id="gitRepoSelect" class="hidden deploy-repo-select"></select>
+                <div class="deploy-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnVerifyGitHub">Verify</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnLoadRepos">Load repos</button>
+                </div>
+              </div>
+              <div class="settings-group">
+                <label class="setting-label">Branch</label>
+                <input type="text" id="gitBranch" value="main">
+              </div>
+              <label class="deploy-check-row">
+                <input type="checkbox" id="includeDeployConfigs" checked>
+                <span>Auto-add <code>vercel.json</code> &amp; <code>render.yaml</code> for this workspace</span>
+              </label>
+              <div class="settings-group git-changes-container">
+                <label class="setting-label">Files to push</label>
+                <div class="git-files-list" id="gitFilesList">
+                  <div class="loading-placeholder">No modifications tracked</div>
+                </div>
+              </div>
+              <div class="settings-group">
+                <label class="setting-label">Commit message</label>
+                <textarea id="gitCommitMessage" rows="2" placeholder="feat: deploy from CodeSync"></textarea>
+              </div>
+              <button type="button" class="btn btn-primary btn-full btn-sm" id="btnGitPush">
+                <i data-lucide="upload-cloud"></i> Push to GitHub
+              </button>
+            </div>
+
+            <div class="deploy-panel" id="deployPanelVercel">
+              <p class="deploy-hint">Deploy from your GitHub repo. <a href="https://vercel.com/account/tokens" target="_blank" rel="noopener">Create a Vercel token</a> and connect the same repo in Vercel.</p>
+              <div class="settings-group">
+                <label class="setting-label">Vercel Token</label>
+                <input type="password" id="vercelToken" placeholder="Or set VERCEL_TOKEN on server">
+              </div>
+              <div class="settings-group">
+                <label class="setting-label">Project name</label>
+                <input type="text" id="vercelProject" placeholder="my-app (defaults to repo name)">
+              </div>
+              <button type="button" class="btn btn-primary btn-full btn-sm" id="btnVercelDeploy">
+                <i data-lucide="rocket"></i> Deploy to Vercel
+              </button>
+            </div>
+
+            <div class="deploy-panel" id="deployPanelRender">
+              <p class="deploy-hint"><a href="https://dashboard.render.com/u/settings#api-keys" target="_blank" rel="noopener">Render API key</a> — creates or redeploys a web service from your GitHub repo.</p>
+              <div class="settings-group">
+                <label class="setting-label">Render API Key</label>
+                <input type="password" id="renderApiKey" placeholder="rnd_… or RENDER_API_KEY on server">
+              </div>
+              <div class="settings-group">
+                <label class="setting-label">Service name</label>
+                <input type="text" id="renderServiceName" placeholder="codesync-my-app">
+              </div>
+              <button type="button" class="btn btn-primary btn-full btn-sm" id="btnRenderDeploy">
+                <i data-lucide="cloud-upload"></i> Deploy to Render
+              </button>
+            </div>
+
+            <div class="deploy-pipeline-section">
+              <button type="button" class="btn btn-success btn-full" id="btnDeployPipeline">
+                <i data-lucide="zap"></i> Push &amp; Deploy All
+              </button>
+              <div class="deploy-btn-row" style="margin-top:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnPreviewDeployConfigs">Preview configs</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnDeployHubHelp">How it works</button>
+              </div>
+              <pre id="deployConfigPreview" class="deploy-config-preview hidden"></pre>
+              <div id="deployStatus" class="deploy-status deploy-status-info">Ready to deploy.</div>
+              <div id="deployLog" class="deploy-log"></div>
+            </div>
+            <p class="modal-note"><i data-lucide="shield"></i> API keys are sent to this server&apos;s proxy only — not stored on disk by CodeSync.</p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- DRAG RESIZER 1 -->
+      <div class="resizer" id="resizerSidebar"></div>
+
+      <!-- 3. CODE EDITOR AREA (MIDDLE) -->
+      <section class="editor-workspace" id="editorWorkspace">
+        <!-- Permissions Warning Banner -->
+        <div class="permission-banner hidden" id="permissionBanner">
+          <i data-lucide="lock"></i>
+          <span>You are in View-Only mode. Edit access is locked.</span>
+          <button class="btn btn-primary btn-sm" id="btnRequestEdit">Request Access</button>
+        </div>
+
+        <!-- Editor Tabs -->
+        <div class="editor-tabs-bar" id="editorTabs">
+          <!-- Dynamically populated tabs -->
+        </div>
+
+        <!-- Monaco Editor Container -->
+        <div class="editor-viewport">
+          <div id="editorContainer"></div>
+        </div>
+      </section>
+
+      <!-- DRAG RESIZER 2 -->
+      <div class="resizer" id="resizerPreview"></div>
+
+      <!-- 4. LIVE PREVIEW & CONSOLE SPLIT (RIGHT) -->
+      <section class="preview-workspace" id="previewWorkspace">
+        <button class="preview-collapse-edge" id="btnCollapsePreview" title="Hide preview (widen editor)">
+          <i data-lucide="panel-right-close"></i>
+        </button>
+        <!-- Tab navigation for preview workspace -->
+        <div class="preview-tabs-bar">
+          <button class="preview-tab active" data-view="iframe" id="tabIframeView">
+            <i data-lucide="browser"></i> Live Browser
+          </button>
+          <button class="preview-tab" data-view="screenshare" id="tabScreenshareView">
+            <i data-lucide="monitor-play"></i> Shared Screens
+          </button>
+        </div>
+
+        <!-- View Content 1: Live IFrame Web Preview -->
+        <div class="preview-pane-view active" id="viewIframe">
+          <iframe id="previewIFrame" sandbox="allow-scripts allow-modals allow-same-origin" src="about:blank"></iframe>
+        </div>
+
+        <!-- View Content 2: WebRTC Remote Screenshare Display -->
+        <div class="preview-pane-view" id="viewScreenshare">
+          <div class="no-stream-placeholder" id="noScreenshareMsg">
+            <i data-lucide="tv"></i>
+            <p>No collaborative screenshare streaming currently.</p>
+            <p class="sub">Click "Share Screen" in the toolbar to stream your desktop display to other developers in this room.</p>
+          </div>
+          <div class="remote-screenshare-container hidden" id="remoteScreenshareContainer">
+            <video id="remoteScreenshareVideo" autoplay playsinline controls></video>
+            <div class="stream-badge">LIVE SCREEN</div>
+          </div>
+        </div>
+
+        <!-- Terminal Console Drawer (Bottom of Preview Pane) -->
+        <div class="terminal-drawer" id="terminalDrawer">
+          <div class="terminal-header" id="terminalHeader">
+            <div class="terminal-title">
+              <i data-lucide="terminal"></i>
+              <span>Console Log</span>
+              <span class="console-counter hidden" id="consoleCounter">0</span>
+            </div>
+            <div class="terminal-actions">
+              <button class="btn-icon-sm" id="btnClearConsole" title="Clear Console">
+                <i data-lucide="trash-2"></i>
+              </button>
+              <button class="btn-icon-sm" id="btnToggleTerminal" title="Collapse Console">
+                <i data-lucide="chevron-down" id="terminalChevron"></i>
+              </button>
+            </div>
+          </div>
+          <div class="terminal-body" id="terminalBody">
+            <div class="terminal-log system">Console logger initialized. All logs from iframe will output here.</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- CONFIGURATION MODAL (FOR FIREBASE API KEYS) -->
+  <div class="modal-overlay" id="firebaseModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Firebase Credentials Configuration</h2>
+        <button class="btn-icon-sm" id="btnCloseModal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Configure your Firebase & Firestore environment credentials to enable persistent cross-network real-time collaboration.</p>
+        
+        <div class="input-group">
+          <label>Firebase Config JSON</label>
+          <textarea id="firebaseConfigInput" rows="8" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "...",
+  "projectId": "...",
+  "storageBucket": "...",
+  "messagingSenderId": "...",
+  "appId": "..."
+}'></textarea>
+        </div>
+        
+        <p class="modal-note"><i data-lucide="alert-circle"></i> This configuration will be stored locally in your browser. Leave empty to use Sandbox/Demo mode.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btnCancelModal">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveFirebase">Save & Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE SETTINGS MODAL (Google Docs Style) -->
+  <div class="modal-overlay" id="shareModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Share Settings</h2>
+        <button class="btn-icon-sm" id="btnCloseShareModal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Configure access controls and invite collaborators to code with you.</p>
+        
+        <div class="input-group">
+          <label>Invite Link</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="shareLinkInput" style="flex-grow:1;" readonly>
+            <button class="btn btn-secondary btn-sm" id="btnCopyShareLink">Copy</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:12px;">
+          <label class="setting-label" style="margin-bottom:8px; display:block;">People in Workspace</label>
+          <div class="share-users-list" id="shareUsersList" style="display:flex; flex-direction:column; gap:8px; max-height: 200px; overflow-y: auto;">
+            <!-- Rendered list of active users with permission controls -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEMO PROFILE CHANGER MODAL -->
+  <div class="modal-overlay" id="profileModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Customize Collaborator Profile</h2>
+        <button class="btn-icon-sm" id="btnCloseProfileModal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <label>Your Display Name</label>
+          <input type="text" id="usernameInput" placeholder="Jane Doe" maxlength="20">
+        </div>
+        <div class="input-group">
+          <label>Avatar Color</label>
+          <div class="color-picker-grid">
+            <div class="color-choice selected" data-color="#ff3b30" style="background-color: #ff3b30;"></div>
+            <div class="color-choice" data-color="#ff9500" style="background-color: #ff9500;"></div>
+            <div class="color-choice" data-color="#ffcc00" style="background-color: #ffcc00;"></div>
+            <div class="color-choice" data-color="#34c759" style="background-color: #34c759;"></div>
+            <div class="color-choice" data-color="#007aff" style="background-color: #007aff;"></div>
+            <div class="color-choice" data-color="#af52de" style="background-color: #af52de;"></div>
+            <div class="color-choice" data-color="#ff2d55" style="background-color: #ff2d55;"></div>
+            <div class="color-choice" data-color="#5856d6" style="background-color: #5856d6;"></div>
+          </div>
+        </div>
+        <button class="btn btn-danger btn-full btn-sm" style="margin-top:10px;" id="btnSignOut">Sign Out Account</button>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary btn-full" id="btnSaveProfile">Apply Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIREBASE AUTH LOGIN/SIGNUP MODAL -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="authModalTitle">Sign In</h2>
+        <button class="btn-icon-sm" id="btnCloseAuthModal">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs" style="display:flex; border-bottom:1px solid var(--border); margin-bottom:16px;">
+          <button class="btn btn-sm btn-secondary active" id="tabSignIn" style="flex-grow:1; border-radius:0; border:none; border-bottom:2px solid var(--primary);">Login</button>
+          <button class="btn btn-sm btn-secondary" id="tabSignUp" style="flex-grow:1; border-radius:0; border:none;">Register</button>
+        </div>
+
+        <div class="input-group">
+          <label>Email Address</label>
+          <input type="text" id="authEmail" placeholder="developer@codesync.com">
+        </div>
+        <div class="input-group" style="margin-top:10px;">
+          <label>Password</label>
+          <input type="password" id="authPassword" placeholder="••••••••">
+        </div>
+        
+        <button class="btn btn-primary btn-full" style="margin-top:16px;" id="btnSubmitAuth">Submit</button>
+
+        <div style="text-align:center; font-size:0.75rem; color:var(--text-dimmed); margin:12px 0;">OR</div>
+
+        <button class="btn btn-secondary btn-full" id="btnGoogleAuth">
+          <svg style="width:16px;height:16px;margin-right:8px;" viewBox="0 0 24 24"><path fill="currentColor" d="M12.24 10.285V14.4h6.887c-.648 2.41-2.519 4.114-6.887 4.114-4.694 0-8.503-3.809-8.503-8.503s3.809-8.503 8.503-8.503c2.25 0 4.18.87 5.66 2.285L21.05 1.05C18.665-1.17 15.655-2.25 12.24-2.25-6.333-2.25-9 10.285-9 12.24s12.24 23.49 21.24 23.49c8.614 0 14.887-6.055 14.887-14.887 0-.965-.105-1.74-.265-2.455H12.24z" transform="translate(9 2.25)"/></svg>
+          Continue with Google
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Client-side Application Scripts -->
+  <script src="firebase-config.js"></script>
+  <script src="sync-engine.js"></script>
+  <script src="extensions.js"></script>
+  <script src="panel-layout.js"></script>
+  <script src="collab.js"></script>
+  <script src="webrtc.js"></script>
+  <script src="deploy.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

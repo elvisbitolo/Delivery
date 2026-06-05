@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "name": "codesync-ide",
+  "builds": [
+    { "src": "backend/server.js", "use": "@vercel/node" }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/backend/server.js" },
+    { "src": "/(.*)", "dest": "/frontend/$1" }
+  ]
+}

@@ -1,0 +1,14 @@
+# Deploy CodeSync IDE on Render (optional — use Dashboard or Blueprint)
+services:
+  - type: web
+    name: codesync-ide
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
